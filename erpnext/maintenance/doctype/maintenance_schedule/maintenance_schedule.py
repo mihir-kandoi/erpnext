@@ -138,14 +138,7 @@ class MaintenanceSchedule(TransactionBase):
 					).format(get_user_display_id(self.owner), "<br>" + "<br>".join(no_email_sp))
 				)
 
-			scheduled_date = frappe.db.get_all(
-				"Maintenance Schedule Detail",
-				{"parent": self.name, "item_reference": d.name},
-				["scheduled_date"],
-				as_list=False,
-			)
-
-			for key in scheduled_date:
+			for schedule in self.get("schedules", {"item_reference": d.name}):
 				description = frappe._("Reference: {0}, Item Code: {1} and Customer: {2}").format(
 					self.name, d.item_code, self.customer
 				)
@@ -154,7 +147,7 @@ class MaintenanceSchedule(TransactionBase):
 						"doctype": "Event",
 						"subject": description,
 						"description": description,
-						"starts_on": cstr(key["scheduled_date"]) + " 10:00:00",
+						"starts_on": cstr(schedule.scheduled_date) + " 10:00:00",
 						"event_type": "Private",
 					}
 				)
