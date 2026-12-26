@@ -624,22 +624,11 @@ def get_accountwise_gle(filters, accounting_dimensions, gl_entries, gle_map):
 				"Payable",
 			)
 		) or show_net_values:
-			net_value = data[key].debit - data[key].credit
-			net_value_in_account_currency = (
-				data[key].debit_in_account_currency - data[key].credit_in_account_currency
-			)
-
-			if net_value < 0:
-				dr_or_cr = "credit"
-				rev_dr_or_cr = "debit"
-			else:
-				dr_or_cr = "debit"
-				rev_dr_or_cr = "credit"
-
-			data[key][dr_or_cr] = abs(net_value)
-			data[key][dr_or_cr + "_in_account_currency"] = abs(net_value_in_account_currency)
-			data[key][rev_dr_or_cr] = 0
-			data[key][rev_dr_or_cr + "_in_account_currency"] = 0
+			# an exchange difference can leave the two currencies with opposite signs
+			for suffix in ("", "_in_account_currency"):
+				net_value = data[key]["debit" + suffix] - data[key]["credit" + suffix]
+				data[key]["debit" + suffix] = max(0, net_value)
+				data[key]["credit" + suffix] = max(0, -net_value)
 
 		if data[key].against_voucher and gle.against_voucher:
 			data[key].against_voucher += ", " + gle.against_voucher
