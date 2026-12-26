@@ -273,7 +273,6 @@ def get_opening_entries_query(filters, fields, conditions):
 	columns = dict.fromkeys(fields, "null")
 	columns |= {field: field for field in group_by}
 	columns |= {field: f"sum({field})" for field in AMOUNT_FIELDS}
-	columns["creation"] = "min(creation)"
 	select_fields = ", ".join(f"{column} as {alias}" for alias, column in columns.items())
 
 	return f"""
