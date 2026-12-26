@@ -166,7 +166,7 @@ def get_result(filters, account_details):
 
 
 def get_gl_entries(filters, accounting_dimensions, sum_opening_entries=False):
-	"""`sum_opening_entries` returns daily totals per account for the entries before From Date."""
+	"""`sum_opening_entries` returns totals per account for the entries before From Date."""
 	currency_map = get_currency(filters)
 
 	order_by_statement = "order by posting_date, account, creation"
@@ -191,6 +191,7 @@ def get_gl_entries(filters, accounting_dimensions, sum_opening_entries=False):
 	opening_query = ""
 	if sum_opening_entries and can_sum_opening_entries(filters, currency_map):
 		filters["from_date"] = getdate(filters["from_date"])
+		filters["year_start_date"] = get_year_start_date(filters)
 		opening_query = f"{get_opening_entries_query(fields, conditions)} union all"
 		conditions += " and posting_date >= %(from_date)s"
 
@@ -268,13 +269,12 @@ def can_sum_opening_entries(filters, currency_map):
 
 
 def get_opening_entries_query(fields, conditions):
-	# posting_date stays in the group for the fiscal year cutoff of P&L accounts
-	group_by = ["account", "account_currency", "posting_date"]
-
 	columns = dict.fromkeys(fields, "null")
-	columns |= {field: field for field in group_by}
 	# opening shows the net amount, so net it here on exact decimals instead of on floats
 	columns |= {
+		"account": "account",
+		"account_currency": "account_currency",
+		"posting_date": "max(posting_date)",
 		"debit": "sum(debit - credit)",
 		"credit": "0",
 		"debit_in_account_currency": "sum(debit_in_account_currency - credit_in_account_currency)",
@@ -282,12 +282,18 @@ def get_opening_entries_query(fields, conditions):
 	}
 	select_fields = ", ".join(f"{column} as {alias}" for alias, column in columns.items())
 
+	# previous fiscal years stay apart, because the opening of P&L accounts leaves them out
 	return f"""
 		select {select_fields}
 		from `tabGL Entry`
 		where company=%(company)s {conditions} and posting_date < %(from_date)s
-		group by {", ".join(group_by)}
+		group by account, account_currency, posting_date < %(year_start_date)s
 	"""
+
+
+def get_year_start_date(filters):
+	fiscal_year = get_fiscal_year(filters.from_date, company=filters.company, raise_on_missing=False)
+	return getdate(fiscal_year[1]) if fiscal_year else None
 
 
 def convert_gl_entries_currency(gl_entries, currency_map, filters):
@@ -637,9 +643,8 @@ def get_accountwise_gle(filters, accounting_dimensions, gl_entries, gle_map):
 	show_opening_entries = filters.get("show_opening_entries")
 
 	# P&L accounts reset every fiscal year, so their entries before the year start don't count in opening
-	pl_accounts, year_start_date = set(), None
-	if fiscal_year := get_fiscal_year(from_date, company=filters.company, raise_on_missing=False):
-		year_start_date = getdate(fiscal_year[1])
+	pl_accounts = set()
+	if year_start_date := get_year_start_date(filters):
 		pl_accounts = set(
 			frappe.get_all(
 				"Account", {"company": filters.company, "report_type": "Profit and Loss"}, pluck="name"
