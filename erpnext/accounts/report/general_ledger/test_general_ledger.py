@@ -225,19 +225,25 @@ class TestGeneralLedger(ERPNextTestSuite):
 		self.assertEqual(labelled["'Total'"]["debit"], 200)
 		self.assertEqual(labelled["'Closing (Opening + Total)'"]["debit"], 1200)
 
-	def test_opening_entries_are_summed_per_day(self):
+	def test_opening_entries_are_summed(self):
 		from erpnext.accounts.doctype.journal_entry.test_journal_entry import make_journal_entry
 
 		self.clear_old_entries()
 		account = "_Test Cash - _TC"
 		offset = "_Test Bank - _TC"
-		for amount, days in ((1000, -60), (500, -60), (-300, -45), (200, 0)):
-			make_journal_entry(account, offset, amount, posting_date=add_days(today(), days), submit=True)
+		# test fiscal years are calendar years
+		for amount, posting_date in (
+			(1000, "2024-12-15"),
+			(500, "2025-01-10"),
+			(-300, "2025-03-10"),
+			(200, "2025-06-10"),
+		):
+			make_journal_entry(account, offset, amount, posting_date=posting_date, submit=True)
 
 		filters = frappe._dict(
 			company=self.company,
-			from_date=add_days(today(), -30),
-			to_date=today(),
+			from_date="2025-06-01",
+			to_date="2025-06-30",
 			account=[account],
 			categorize_by="Categorize by Voucher (Consolidated)",
 		)
@@ -246,7 +252,7 @@ class TestGeneralLedger(ERPNextTestSuite):
 		self.assertEqual(rows["'Total'"]["debit"], 200)
 		self.assertEqual(rows["'Closing (Opening + Total)'"]["balance"], 1400)
 
-		# two opening days and one entry in the period
+		# one opening total for last year, one for this year, and one entry in the period
 		self.assertEqual(len(get_gl_entries(filters.copy(), [], sum_opening_entries=True)), 3)
 		self.assertEqual(len(get_gl_entries(filters.copy(), [])), 4)
 
