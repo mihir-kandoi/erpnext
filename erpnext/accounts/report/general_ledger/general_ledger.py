@@ -30,8 +30,6 @@ DEBIT_CREDIT_DICT = {
 	"credit_in_transaction_currency": None,
 }
 
-AMOUNT_FIELDS = ["debit", "credit", "debit_in_account_currency", "credit_in_account_currency"]
-
 
 def execute(filters=None):
 	if not filters:
@@ -193,7 +191,7 @@ def get_gl_entries(filters, accounting_dimensions, sum_opening_entries=False):
 	opening_query = ""
 	if sum_opening_entries and can_sum_opening_entries(filters, currency_map):
 		filters["from_date"] = getdate(filters["from_date"])
-		opening_query = f"{get_opening_entries_query(filters, fields, conditions)} union all"
+		opening_query = f"{get_opening_entries_query(fields, conditions)} union all"
 		conditions += " and posting_date >= %(from_date)s"
 
 	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection -- filters use placeholders; fields come from config
@@ -242,8 +240,11 @@ def get_gl_entry_fields(filters, accounting_dimensions):
 		"against",
 		"is_opening",
 		"creation",
+		"debit",
+		"credit",
+		"debit_in_account_currency",
+		"credit_in_account_currency",
 	]
-	fields += AMOUNT_FIELDS
 
 	columns = {"gl_entry": "name"} | {field: field for field in fields}
 
@@ -266,13 +267,19 @@ def can_sum_opening_entries(filters, currency_map):
 	)
 
 
-def get_opening_entries_query(filters, fields, conditions):
+def get_opening_entries_query(fields, conditions):
 	# posting_date stays in the group for the fiscal year cutoff of P&L accounts
 	group_by = ["account", "account_currency", "posting_date"]
 
 	columns = dict.fromkeys(fields, "null")
 	columns |= {field: field for field in group_by}
-	columns |= {field: f"sum({field})" for field in AMOUNT_FIELDS}
+	# opening shows the net amount, so net it here on exact decimals instead of on floats
+	columns |= {
+		"debit": "sum(debit - credit)",
+		"credit": "0",
+		"debit_in_account_currency": "sum(debit_in_account_currency - credit_in_account_currency)",
+		"credit_in_account_currency": "0",
+	}
 	select_fields = ", ".join(f"{column} as {alias}" for alias, column in columns.items())
 
 	return f"""
