@@ -257,7 +257,7 @@ def get_gl_entry_fields(filters, accounting_dimensions):
 
 
 def can_sum_opening_entries(filters, currency_map):
-	"""Party and voucher views group by more than the account, so summing barely reduces their rows."""
+	"""Summed rows keep only the account, so views that group by party or voucher cannot use them."""
 	# converting a sum can round differently from summing converted entries
 	is_converted = currency_map["presentation_currency"] != currency_map["company_currency"]
 
